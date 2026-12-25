@@ -551,7 +551,12 @@ export function CodeGuardApp() {
         }
       } else if (e.key === "a" && report && selectedFindingId) {
         const target = report.findings.find((f) => f.id === selectedFindingId);
-        if (target && target.status === "open" && target.fixedCode) {
+        if (
+          target &&
+          target.status === "open" &&
+          Boolean(target.fixedCode) &&
+          target.fixedCode.trim() !== target.originalCode.trim()
+        ) {
           e.preventDefault();
           handleApplyFix(target);
         }
@@ -576,7 +581,12 @@ export function CodeGuardApp() {
     ? report.findings.filter((f) => f.status === "fixed").length
     : 0;
   const applicableCount = report
-    ? report.findings.filter((f) => f.status === "open" && Boolean(f.fixedCode)).length
+    ? report.findings.filter(
+        (f) =>
+          f.status === "open" &&
+          Boolean(f.fixedCode) &&
+          f.fixedCode.trim() !== f.originalCode.trim()
+      ).length
     : 0;
 
   return (

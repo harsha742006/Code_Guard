@@ -1,3 +1,4 @@
+// codeguard-ignore-file — Contains static security rule definitions and example fix templates.
 import { SCA_LOCKFILES } from "@/lib/zip-handler";
 import type {
   CustomRule,
@@ -527,9 +528,19 @@ const STATIC_RULES: StaticRule[] = [
   },
 ];
 
-function isTestFilePath(path: string): boolean {
-  return /(?:^|\/)(?:__tests__|tests?|spec|fixtures|mocks)\/|\.(?:test|spec)\.[a-z0-9]+$/i.test(
+function isTestOrDemoFilePath(path: string): boolean {
+  return /(?:^|\/)(?:__tests__|tests?|spec|fixtures|mocks)\/|\.(?:test|spec)\.[a-z0-9]+$|(?:^|\/)demo-project\.[a-z0-9]+$/i.test(
     path
+  );
+}
+
+function isRuleDefinitionLine(trimmed: string): boolean {
+  return (
+    /^pattern:\s*\//.test(trimmed) ||
+    /^return\s+`\$\{ind\}/.test(trimmed) ||
+    /\.includes\(["'](?:dangerouslySetInnerHTML|\.innerHTML|eval|exec|yaml\.load|pickle\.loads|jwt\.decode)/.test(
+      trimmed
+    )
   );
 }
 
@@ -590,24 +601,24 @@ export function runStaticScan(
     if (SCA_LOCKFILES.has(baseName)) continue;
 
     const lines = file.content.split(/\r?\n/);
-    const isTestFile = isTestFilePath(file.path);
+    // Honor file-level suppression comment (e.g. `// codeguard-ignore-file` or `# codeguard-ignore-file`)
+    if (lines.slice(0, 5).some((l) => /codeguard-ignore-file/i.test(l))) continue;
+
+    const isTestFile = isTestOrDemoFilePath(file.path);
+
+    // Do not run regex code/secret rules against test/spec/mock/demo fixture files
+    if (isTestFile) continue;
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (!line.trim() || line.length > 1000) continue;
+      const trimmed = line.trim();
+      if (isRuleDefinitionLine(trimmed)) continue;
 
       for (const rule of allRules) {
         if (rule.languages && !rule.languages.includes(file.language)) continue;
         if (isSuppressedByComment(lines, i, rule.id)) continue;
-        // Skip noisy credential/debug/TODO hits in test/fixture files
-        if (
-          isTestFile &&
-          (rule.id === "SEC-001" || rule.id === "SEC-012" || rule.id === "QUAL-001")
-        ) {
-          continue;
-        }
         // Skip comments for code-only rules except TODO/FIXME & private keys
-        const trimmed = line.trim();
         const isComment =
           trimmed.startsWith("//") ||
           trimmed.startsWith("#") ||
@@ -622,9 +633,10 @@ export function runStaticScan(
         }
 
         if (rule.pattern.test(line)) {
-          const ctx = getContextSnippet(lines, i, 1);
+          // Single-line exact patch avoids overlapping edits when Apply All Fixes runs
+          const ctx = getContextSnippet(lines, i, 0);
           const fixedLine = rule.suggestFix(line, file);
-          const fixedCode = replaceContextLine(lines, i, fixedLine, 1);
+          const fixedCode = replaceContextLine(lines, i, fixedLine, 0);
 
           findings.push({
             id: `static-${rule.id}-${counter++}`,

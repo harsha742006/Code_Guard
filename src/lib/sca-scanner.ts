@@ -615,7 +615,7 @@ export async function runScaScan(
             ? `Upgrade ${pkg.name} to version ${fixedVer} or later.`
             : `Upgrade ${pkg.name} to the latest patched release and regenerate your lockfile.`,
           originalCode: pkg.rawLine,
-          fixedCode: fixedVer ? buildUpgradeLine(pkg, fixedVer) : pkg.rawLine,
+          fixedCode: fixedVer ? buildUpgradeLine(pkg, fixedVer) : "",
           status: "open",
         });
       });

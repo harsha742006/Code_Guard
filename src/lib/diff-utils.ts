@@ -111,7 +111,15 @@ export function applyFindingPatch(
     return {
       content: file.content,
       applied: false,
-      reason: "Finding does not contain a replaceable code snippet.",
+      reason: "Finding does not contain an auto-applicable patch.",
+    };
+  }
+
+  if (fixedSnippet.trim() === originalSnippet) {
+    return {
+      content: file.content,
+      applied: false,
+      reason: "Suggested fix is identical to the original line (manual upgrade needed).",
     };
   }
 
@@ -186,7 +194,12 @@ export function applyMultiplePatches(
   const snapshots = new Map<string, string>();
 
   const candidates = findings
-    .filter((f) => f.status === "open" && Boolean(f.fixedCode))
+    .filter(
+      (f) =>
+        f.status === "open" &&
+        Boolean(f.fixedCode) &&
+        f.fixedCode.trim() !== f.originalCode.trim()
+    )
     .sort((a, b) => {
       if (a.file !== b.file) return a.file.localeCompare(b.file);
       return b.lineStart - a.lineStart; // bottom-up!

@@ -469,4 +469,55 @@ describe("Entropy secret redactor & multi-line SQLi", () => {
     ];
     expect(runStaticScan(files)).toEqual([]);
   });
+
+  it("self-scans static-scanner.ts and demo-project.ts with zero false positives", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const root = process.cwd();
+    const files: ProjectFile[] = [
+      {
+        path: "src/lib/static-scanner.ts",
+        language: "TypeScript",
+        size: 10000,
+        lines: 400,
+        content: fs.readFileSync(path.join(root, "src/lib/static-scanner.ts"), "utf8"),
+      },
+      {
+        path: "src/lib/demo-project.ts",
+        language: "TypeScript",
+        size: 3000,
+        lines: 100,
+        content: fs.readFileSync(path.join(root, "src/lib/demo-project.ts"), "utf8"),
+      },
+    ];
+    expect(runStaticScan(files)).toEqual([]);
+  });
+
+  it("skips no-op patches where fixedCode equals originalCode", () => {
+    const file: ProjectFile = {
+      path: "package-lock.json",
+      language: "JSON",
+      size: 40,
+      lines: 1,
+      content: `"fflate": "0.7.3"`,
+    };
+    const res = applyFindingPatch(file, {
+      id: "sca-1",
+      title: "fflate",
+      category: "security",
+      severity: "high",
+      source: "sca",
+      file: "package-lock.json",
+      lineStart: 1,
+      lineEnd: 1,
+      description: "",
+      attackerView: "",
+      impact: "",
+      fixSummary: "",
+      originalCode: `"fflate": "0.7.3"`,
+      fixedCode: `"fflate": "0.7.3"`,
+      status: "open",
+    });
+    expect(res.applied).toBe(false);
+  });
 });

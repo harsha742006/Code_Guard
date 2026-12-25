@@ -369,7 +369,9 @@ export function FindingInspector({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {finding.status === "open" && finding.fixedCode && (
+                {finding.status === "open" &&
+                  Boolean(finding.fixedCode) &&
+                  finding.fixedCode.trim() !== finding.originalCode.trim() && (
                   <>
                     <button
                       type="button"
