@@ -1,0 +1,46 @@
+codeguard-ai/
+├── cli/
+│   └── codeguard-scan.mjs       # Standalone CLI scanner for terminal / CI
+├── docs/
+│   └── banner.jpg               # README hero banner
+├── src/
+│   ├── app/
+│   │   ├── page.tsx             # Home entry page
+│   │   ├── layout.tsx           # App shell & metadata
+│   │   ├── globals.css          # Dark/light theme & syntax colors
+│   │   └── api/
+│   │       ├── analyze/route.ts # Streaming audit API (static + AST + SCA + AI)
+│   │       ├── ask/route.ts     # Follow-up AI Q&A & unit test generator
+│   │       ├── github/route.ts  # Public/private GitHub repo importer
+│   │       └── health/route.ts  # Server key & local scanner check
+│   ├── components/
+│   │   ├── CodeGuardApp.tsx     # Main 3-pane studio state & shortcuts
+│   │   ├── UploadView.tsx       # ZIP dropzone, GitHub URL & PR Diff / Patch
+│   │   ├── FileTree.tsx         # Collapsible folder tree
+│   │   ├── FindingList.tsx      # Severity-sorted findings list
+│   │   ├── FindingInspector.tsx # Diff view, patch editor, Undo, Walkthrough & Surface
+│   │   ├── DiffViewer.tsx       # Split / Unified / Fixed code viewer
+│   │   ├── CodeViewer.tsx       # Full file viewer with inline markers
+│   │   ├── SettingsModal.tsx    # AI provider, keys, custom rules & guidelines
+│   │   ├── HistoryModal.tsx     # IndexedDB audits, compare & JSON backup
+│   │   └── ExportMenu.tsx       # Patched ZIP, MD, HTML, PDF, SARIF & CI YML
+│   ├── lib/
+│   │   ├── static-scanner.ts    # Built-in OWASP, IaC, bug & custom rules
+│   │   ├── sca-scanner.ts       # OSV.dev dependency & lockfile scanner
+│   │   ├── local-scanners.ts    # Optional Semgrep / Bandit AST bridge
+│   │   ├── ai-client.ts         # Gemini, Ollama, OpenAI & Claude client
+│   │   ├── redactor.ts          # Secret & entropy redaction
+│   │   ├── zip-handler.ts       # Safe ZIP extraction & patched ZIP builder
+│   │   ├── diff-utils.ts        # Bottom-up multi-patch & undo logic
+│   │   ├── diff-import.ts       # Unified git diff / .patch parser
+│   │   ├── attack-surface.ts    # Entry-point risk map builder
+│   │   ├── scan-diff.ts         # Scan-to-scan comparison helper
+│   │   ├── report-export.ts     # MD, HTML, SARIF & GitHub Actions exporters
+│   │   ├── history-db.ts        # IndexedDB storage with localStorage fallback
+│   │   └── __tests__/core.test.ts # 18 Vitest unit tests
+│   └── types/audit.ts           # Shared TypeScript interfaces
+├── .env.example                 # Safe API key template (copy to .env.local)
+├── Dockerfile                   # Hardened non-root container build
+├── docker-compose.yml           # One-command self-host setup
+├── package.json                 # Dependencies & scripts
+└── vitest.config.ts             # Unit test config
