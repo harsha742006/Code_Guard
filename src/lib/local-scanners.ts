@@ -1,19 +1,60 @@
-import { execFile } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { promisify } from "node:util";
 import type { Finding, ProjectFile, Severity } from "@/types/audit";
 import { sanitizeZipPath } from "@/lib/zip-handler";
-
-const execFileAsync = promisify(execFile);
 
 export interface LocalScannerAvailability {
   semgrep: boolean;
   bandit: boolean;
 }
 
-async function hasBinary(cmd: string): Promise<boolean> {
+function isWorkersLikeRuntime(): boolean {
+  const ua = (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent ?? "";
+  if (ua.includes("Cloudflare-Workers")) return true;
+  if (typeof process === "undefined" || !process.versions?.node) return true;
+  return false;
+}
+
+async function loadNodeModules() {
+  if (isWorkersLikeRuntime()) return null;
+  try {
+    // Dynamic runtime-only specifiers keep edge bundlers (Cloudflare Workers/vinext) clean
+    const cpName = "node:" + "child_process";
+    const fsName = "node:" + "fs/promises";
+    const osName = "node:" + "os";
+    const pathName = "node:" + "path";
+    const utilName = "node:" + "util";
+    const [cp, fsMod, osMod, pathMod, utilMod] = await Promise.all([
+      import(/* @vite-ignore */ cpName),
+      import(/* @vite-ignore */ fsName),
+      import(/* @vite-ignore */ osName),
+      import(/* @vite-ignore */ pathName),
+      import(/* @vite-ignore */ utilName),
+    ]);
+    return {
+      execFileAsync: utilMod.promisify(cp.execFile) as (
+        cmd: string,
+        args: string[],
+        opts?: Record<string, unknown>
+      ) => Promise<{ stdout: string; stderr: string }>,
+      mkdtemp: fsMod.mkdtemp as (prefix: string) => Promise<string>,
+      mkdir: fsMod.mkdir as (p: string, opts?: { recursive?: boolean }) => Promise<void>,
+      rm: fsMod.rm as (p: string, opts?: { recursive?: boolean; force?: boolean }) => Promise<void>,
+      writeFile: fsMod.writeFile as (p: string, data: string, enc: string) => Promise<void>,
+      tmpdir: osMod.tmpdir as () => string,
+      path: pathMod as typeof import("node:path"),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function hasBinary(
+  execFileAsync: (
+    cmd: string,
+    args: string[],
+    opts?: Record<string, unknown>
+  ) => Promise<{ stdout: string; stderr: string }>,
+  cmd: string
+): Promise<boolean> {
   try {
     await execFileAsync(cmd, ["--version"], {
       timeout: 3000,
@@ -26,9 +67,12 @@ async function hasBinary(cmd: string): Promise<boolean> {
 }
 
 export async function detectLocalScanners(): Promise<LocalScannerAvailability> {
+  const mods = await loadNodeModules();
+  if (!mods) return { semgrep: false, bandit: false };
+
   const [semgrep, bandit] = await Promise.all([
-    hasBinary("semgrep"),
-    hasBinary("bandit"),
+    hasBinary(mods.execFileAsync, "semgrep"),
+    hasBinary(mods.execFileAsync, "bandit"),
   ]);
   return { semgrep, bandit };
 }
@@ -49,35 +93,41 @@ function mapBanditSeverity(raw?: string): Severity {
 
 /**
  * Safely runs installed local AST static analyzers (Semgrep, Bandit) against an isolated
- * temp copy of the uploaded source files. Never executes uploaded code.
+ * temp copy of the uploaded source files in standard Node.js runtimes.
+ * On Cloudflare Workers / edge runtimes this safely returns no-op results.
  */
 export async function runLocalScanners(
   files: ProjectFile[]
 ): Promise<{ findings: Finding[]; used: string[] }> {
-  const avail = await detectLocalScanners();
-  if (!avail.semgrep && !avail.bandit) {
+  const mods = await loadNodeModules();
+  if (!mods) return { findings: [], used: [] };
+
+  const [hasSemgrep, hasBandit] = await Promise.all([
+    hasBinary(mods.execFileAsync, "semgrep"),
+    hasBinary(mods.execFileAsync, "bandit"),
+  ]);
+  if (!hasSemgrep && !hasBandit) {
     return { findings: [], used: [] };
   }
 
-  const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "codeguard-scan-"));
+  const tmpRoot = await mods.mkdtemp(mods.path.join(mods.tmpdir(), "codeguard-scan-"));
   const findings: Finding[] = [];
   const used: string[] = [];
   let counter = 1;
 
   try {
-    // Write sanitized files strictly inside tmpRoot
     for (const file of files) {
       const safeRel = sanitizeZipPath(file.path);
       if (!safeRel) continue;
-      const absTarget = path.resolve(tmpRoot, safeRel);
-      if (!absTarget.startsWith(tmpRoot + path.sep)) continue;
-      await mkdir(path.dirname(absTarget), { recursive: true });
-      await writeFile(absTarget, file.content, "utf8");
+      const absTarget = mods.path.resolve(tmpRoot, safeRel);
+      if (!absTarget.startsWith(tmpRoot + mods.path.sep)) continue;
+      await mods.mkdir(mods.path.dirname(absTarget), { recursive: true });
+      await mods.writeFile(absTarget, file.content, "utf8");
     }
 
-    if (avail.semgrep) {
+    if (hasSemgrep) {
       try {
-        const { stdout } = await execFileAsync(
+        const { stdout } = await mods.execFileAsync(
           "semgrep",
           ["scan", "--config", "auto", "--json", "--quiet", tmpRoot],
           { timeout: 25_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }
@@ -99,7 +149,7 @@ export async function runLocalScanners(
         };
         for (const r of parsed.results ?? []) {
           const relPath = r.path
-            ? path.relative(tmpRoot, r.path).replace(/\\/g, "/")
+            ? mods.path.relative(tmpRoot, r.path).replace(/\\/g, "/")
             : "";
           if (!relPath) continue;
           const cweRaw = r.extra?.metadata?.cwe;
@@ -132,9 +182,9 @@ export async function runLocalScanners(
     }
 
     const hasPython = files.some((f) => f.language === "Python");
-    if (avail.bandit && hasPython) {
+    if (hasBandit && hasPython) {
       try {
-        const { stdout } = await execFileAsync(
+        const { stdout } = await mods.execFileAsync(
           "bandit",
           ["-r", tmpRoot, "-f", "json", "-q"],
           { timeout: 20_000, maxBuffer: 6 * 1024 * 1024, windowsHide: true }
@@ -154,7 +204,7 @@ export async function runLocalScanners(
         };
         for (const r of parsed.results ?? []) {
           const relPath = r.filename
-            ? path.relative(tmpRoot, r.filename).replace(/\\/g, "/")
+            ? mods.path.relative(tmpRoot, r.filename).replace(/\\/g, "/")
             : "";
           if (!relPath) continue;
           findings.push({
@@ -180,11 +230,11 @@ export async function runLocalScanners(
           });
         }
       } catch {
-        // Bandit returns exit code 1 when issues are found — parse stdout if present
+        // Bandit returns exit code 1 when issues are found
       }
     }
   } finally {
-    await rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
+    await mods.rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
   }
 
   return { findings, used };
