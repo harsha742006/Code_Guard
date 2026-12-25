@@ -13,7 +13,7 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     hasServerGeminiKey: hasServerKey,
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     localScanners,
   });
 }

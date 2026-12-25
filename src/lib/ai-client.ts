@@ -325,12 +325,18 @@ export async function runAiAudit(params: {
   onChunkComplete?: (chunkIdx: number, totalChunks: number, findingsCount: number) => void;
 }): Promise<AiAuditResult> {
   const defaultModels: Record<AiProvider, string> = {
-    gemini: "gemini-2.5-flash",
+    gemini: "gemini-3.5-flash-lite",
     openai: "gpt-4o-mini",
     anthropic: "claude-3-5-sonnet-latest",
     ollama: "qwen2.5-coder:7b",
   };
-  const modelUsed = params.model?.trim() || defaultModels[params.provider];
+  const requestedModel = params.model?.trim() || defaultModels[params.provider];
+  const modelUsed =
+    requestedModel === "gemini-2.5-flash"
+      ? "gemini-3.5-flash-lite"
+      : requestedModel === "gemini-2.5-pro"
+        ? "gemini-3.1-pro-preview"
+        : requestedModel;
 
   // Redact secrets before sending code to external AI providers (skip redaction only for local Ollama if desired, or redact everywhere for safety)
   const { files: safeFiles, redactedCount } =
@@ -494,12 +500,18 @@ export async function askFollowUpQuestion(params: {
   ollamaUrl?: string;
 }): Promise<string> {
   const defaultModels: Record<AiProvider, string> = {
-    gemini: "gemini-2.5-flash",
+    gemini: "gemini-3.5-flash-lite",
     openai: "gpt-4o-mini",
     anthropic: "claude-3-5-sonnet-latest",
     ollama: "qwen2.5-coder:7b",
   };
-  const modelUsed = params.model?.trim() || defaultModels[params.provider];
+  const requestedModel = params.model?.trim() || defaultModels[params.provider];
+  const modelUsed =
+    requestedModel === "gemini-2.5-flash"
+      ? "gemini-3.5-flash-lite"
+      : requestedModel === "gemini-2.5-pro"
+        ? "gemini-3.1-pro-preview"
+        : requestedModel;
 
   const isTestGen = params.mode === "test";
   const systemPrompt = isTestGen

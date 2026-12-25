@@ -41,7 +41,7 @@ const SETTINGS_STORAGE_KEY = "codeguard_settings_v2";
 const DEFAULT_SETTINGS: UserSettings = {
   provider: "gemini",
   apiKey: "",
-  model: "gemini-2.5-flash",
+  model: "gemini-3.5-flash-lite",
   ollamaUrl: "http://localhost:11434",
   githubToken: "",
   useAiWhenAvailable: true,
@@ -106,9 +106,16 @@ export function CodeGuardApp() {
         const savedSettings = localStorage.getItem(SETTINGS_STORAGE_KEY);
         if (savedSettings) {
           const parsed = JSON.parse(savedSettings) as Partial<UserSettings>;
+          const migratedModel =
+            parsed.model === "gemini-2.5-flash"
+              ? "gemini-3.5-flash-lite"
+              : parsed.model === "gemini-2.5-pro"
+                ? "gemini-3.1-pro-preview"
+                : parsed.model;
           setSettings({
             ...DEFAULT_SETTINGS,
             ...parsed,
+            model: migratedModel ?? DEFAULT_SETTINGS.model,
           });
         }
       } catch {

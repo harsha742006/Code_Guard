@@ -21,7 +21,7 @@ interface SettingsModalProps {
 }
 
 const PROVIDER_MODELS: Record<AiProvider, string[]> = {
-  gemini: ["gemini-2.5-flash", "gemini-2.5-pro"],
+  gemini: ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-pro-preview"],
   ollama: ["qwen2.5-coder:7b", "llama3.1:8b", "deepseek-coder-v2"],
   openai: ["gpt-4o-mini", "gpt-4o", "o3-mini"],
   anthropic: ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"],

@@ -8,7 +8,7 @@ export function generateMarkdownReport(report: AuditReport): string {
   lines.push(
     `- **Engine:** ${
       report.mode === "static+gemini"
-        ? `Static Rules + Gemini (${report.modelUsed ?? "gemini-2.5-flash"})`
+        ? `Static Rules + Gemini (${report.modelUsed ?? "gemini-3.5-flash-lite"})`
         : "Static Rules Only"
     }`
   );
