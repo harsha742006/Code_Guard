@@ -446,4 +446,27 @@ describe("Entropy secret redactor & multi-line SQLi", () => {
     const hits = runStaticScan([file]);
     expect(hits.some((f) => f.ruleId === "SEC-017")).toBe(true);
   });
+
+  it("verifies hardened Dockerfile and k8s/deployment.yaml pass IaC rules", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const root = process.cwd();
+    const files: ProjectFile[] = [
+      {
+        path: "Dockerfile",
+        language: "Dockerfile",
+        size: 500,
+        lines: 20,
+        content: fs.readFileSync(path.join(root, "Dockerfile"), "utf8"),
+      },
+      {
+        path: "k8s/deployment.yaml",
+        language: "YAML",
+        size: 1200,
+        lines: 50,
+        content: fs.readFileSync(path.join(root, "k8s/deployment.yaml"), "utf8"),
+      },
+    ];
+    expect(runStaticScan(files)).toEqual([]);
+  });
 });
